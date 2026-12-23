@@ -80,7 +80,8 @@
       "target": [
         "deb",
         "rpm",
-        "snap"
+        "snap",
+        "AppImage"
       ],
       "category": "Science;Development;",
       "extraResources": [
