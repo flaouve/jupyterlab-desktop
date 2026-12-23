@@ -210,6 +210,18 @@ jobs:
           }
         if: steps.release-exists.outputs.result == 'true'
 
+      - name: Embed AppImage update info and generate zsync
+        if: matrix.cfg.platform == 'linux-64'
+        run: |
+          missing=""
+          command -v readelf >/dev/null || missing="$missing binutils"
+          command -v zsyncmake >/dev/null || missing="$missing zsync"
+          if [ -n "$missing" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends $missing
+          fi
+          node scripts/embedAppImageUpdateInfo.js dist/JupyterLab.AppImage "gh-releases-zsync|jupyterlab|jupyterlab-desktop|latest|JupyterLab-x64.AppImage.zsync" --zsync dist/JupyterLab-x64.AppImage.zsync --asset-name JupyterLab-x64.AppImage
+
       - name: Upload Debian x64 Installer
         if: matrix.cfg.platform == 'linux-64'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -234,6 +246,15 @@ jobs:
           name: snap-installer
           path: |
             dist/JupyterLab.snap
+
+      - name: Upload AppImage x64 Installer
+        if: matrix.cfg.platform == 'linux-64'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: appimage-installer-x64
+          path: |
+            dist/JupyterLab.AppImage
+            dist/JupyterLab-x64.AppImage.zsync
 
       - name: Verify the snap can actually launch
         if: matrix.cfg.platform == 'linux-64'
@@ -318,6 +339,18 @@ jobs:
             # this only needs to answer whether the binary runs on this libc
             DISPLAY=:99 timeout 120 /opt/JupyterLab/jupyterlab-desktop --version --no-sandbox
           '
+
+      - name: Verify the AppImage can actually launch and has update info
+        if: matrix.cfg.platform == 'linux-64'
+        run: |
+          if ! command -v xvfb-run >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends xvfb
+          fi
+          node scripts/embedAppImageUpdateInfo.js --verify dist/JupyterLab.AppImage "gh-releases-zsync|jupyterlab|jupyterlab-desktop|latest|JupyterLab-x64.AppImage.zsync"
+          grep -q "^URL: JupyterLab-x64.AppImage$" dist/JupyterLab-x64.AppImage.zsync
+          chmod +x dist/JupyterLab.AppImage
+          xvfb-run -a timeout 120 ./dist/JupyterLab.AppImage --appimage-extract-and-run --version
 
       - name: Upload macOS x64 Installer
         if: matrix.cfg.platform == 'osx-64'
@@ -459,5 +492,23 @@ jobs:
           repo_token: ${{ steps.app-token.outputs.token }}
           file: dist/JupyterLab.snap
           asset_name: JupyterLab-Setup.snap
+          tag: v${{ needs.publish.outputs.version }}
+          overwrite: true
+
+      - name: Upload AppImage x64 Installer as Release asset
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
+        with:
+          repo_token: ${{ steps.app-token.outputs.token }}
+          file: dist/JupyterLab.AppImage
+          asset_name: JupyterLab-x64.AppImage
+          tag: v${{ needs.publish.outputs.version }}
+          overwrite: true
+
+      - name: Upload AppImage x64 zsync as Release asset
+        uses: svenstaro/upload-release-action@29e53e917877a24fad85510ded594ab3c9ca12de # v2
+        with:
+          repo_token: ${{ steps.app-token.outputs.token }}
+          file: dist/JupyterLab-x64.AppImage.zsync
+          asset_name: JupyterLab-x64.AppImage.zsync
           tag: v${{ needs.publish.outputs.version }}
           overwrite: true
